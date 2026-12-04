@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block title %}DroneHire | {{ module_title }}{% endblock %}
+
+{% block content %}
+<section class="card">
+    <h1>{{ module_title }}</h1>
+    <p>This application module is ready for its models, views, and workflows.</p>
+    <p><a href="{% url 'panel:home' %}">Back to home</a></p>
+</section>
+{% endblock %}

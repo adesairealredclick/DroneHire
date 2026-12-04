@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+
+{% block title %}DroneHire | Home{% endblock %}
+
+{% block content %}
+<section class="card">
+    <h1>DroneHire</h1>
+    <p>A modular starting point for the DroneHire platform.</p>
+    <h2>Application areas</h2>
+    <ul class="modules">
+        <li><a href="{% url 'accounts:index' %}">Accounts</a></li>
+        <li><a href="{% url 'operators:index' %}">Operators</a></li>
+        <li><a href="{% url 'jobs:index' %}">Jobs</a></li>
+        <li><a href="{% url 'bookings:index' %}">Bookings</a></li>
+        <li><a href="{% url 'reviews:index' %}">Reviews</a></li>
+        <li><a href="{% url 'messaging:index' %}">Messaging</a></li>
+        <li><a href="{% url 'clients:index' %}">Clients</a></li>
+    </ul>
+</section>
+{% endblock %}

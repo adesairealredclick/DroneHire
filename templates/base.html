@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}DroneHire{% endblock %}</title>
+    <style>
+        :root { color-scheme: light; font-family: system-ui, sans-serif; color: #172033; background: #f4f6fa; }
+        body { margin: 0; }
+        header { padding: 1rem max(1.5rem, calc((100% - 60rem) / 2)); background: #14213d; }
+        header a { color: #fff; font-weight: 700; text-decoration: none; }
+        main { max-width: 60rem; margin: 3rem auto; padding: 0 1.5rem; }
+        .card { padding: 1.5rem; border: 1px solid #e1e6ef; border-radius: .75rem; background: #fff; }
+        .modules { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: 1rem; padding: 0; list-style: none; }
+        .modules a { display: block; padding: 1rem; border: 1px solid #e1e6ef; border-radius: .5rem; background: #fff; color: #2251a3; text-decoration: none; }
+        .modules a:hover { border-color: #2251a3; }
+    </style>
+</head>
+<body>
+    <header><a href="{% url 'panel:home' %}">DroneHire</a></header>
+    <main>{% block content %}{% endblock %}</main>
+</body>
+</html>

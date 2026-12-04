@@ -1,0 +1,28 @@
+from django.test import TestCase
+from django.urls import reverse
+
+
+class ApplicationRoutesTests(TestCase):
+    def test_homepage_renders_module_links(self):
+        response = self.client.get(reverse('panel:home'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'DroneHire')
+        self.assertContains(response, reverse('accounts:index'))
+        self.assertTemplateUsed(response, 'panel/home.html')
+
+    def test_module_routes_render_shared_template(self):
+        for app in (
+            'accounts',
+            'operators',
+            'jobs',
+            'bookings',
+            'reviews',
+            'messaging',
+            'clients',
+        ):
+            with self.subTest(app=app):
+                response = self.client.get(reverse(f'{app}:index'))
+
+                self.assertEqual(response.status_code, 200)
+                self.assertTemplateUsed(response, 'modules/index.html')
