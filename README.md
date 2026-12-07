@@ -7,7 +7,7 @@ accounts, operators, jobs, bookings, reviews, messaging, and clients.
 ## Features
 
 - Django 5.2 project with a SQLite development database
-- Shared layout and navigation in `templates/`
+- Shared Drishti design system, layout, and navigation in `templates/` and `static/`
 - Modular Django applications for the platform domains
 - Django admin at `/admin/`
 - Environment-based Django settings for local and production use
@@ -34,6 +34,7 @@ DroneHire/
 |-- panel/           # Shared home page
 |-- clients/         # Client profiles
 |-- templates/       # Shared and application templates
+|-- static/          # Shared stylesheet and design tokens
 |-- manage.py        # Django command-line entry point
 |-- requirements.txt # Python dependencies
 `-- README.md
@@ -208,8 +209,9 @@ Collect static files for a production deployment:
 python manage.py collectstatic
 ```
 
-The project currently has no static files directory or static files configuration
-beyond Django's default `STATIC_URL`.
+The shared design system stylesheet is in `static/css/main.css`. Django serves
+it automatically during development; deployments should collect it with
+`python manage.py collectstatic` and configure static-file hosting.
 
 ## Database reset
 

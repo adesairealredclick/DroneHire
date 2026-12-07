@@ -1,11 +1,19 @@
 {% extends "base.html" %}
 
-{% block title %}DroneHire | {{ module_title }}{% endblock %}
+{% block title %}Drishti | {{ module_title }}{% endblock %}
 
 {% block content %}
-<section class="card">
-    <h1>{{ module_title }}</h1>
-    <p>This application module is ready for its models, views, and workflows.</p>
-    <p><a href="{% url 'panel:home' %}">Back to home</a></p>
+<section class="module-page">
+    <p class="eyebrow"><span class="eyebrow-line"></span> DRISHTI / {{ module_title|upper }}</p>
+    <h1>{{ module_title }}<span class="gradient-text">.</span></h1>
+    <p class="module-page-description">This is your space for {{ module_title|lower }}. The tools and workflows for this area are ready to take shape.</p>
+    <div class="module-placeholder">
+        <span class="placeholder-mark" aria-hidden="true">✳</span>
+        <div>
+            <h2>Good things are taking shape.</h2>
+            <p>This area is ready for its next chapter.</p>
+        </div>
+    </div>
+    <a class="text-link" href="{% url 'panel:home' %}"><span aria-hidden="true">←</span> Back to the overview</a>
 </section>
 {% endblock %}

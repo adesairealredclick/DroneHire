@@ -7,8 +7,10 @@ class ApplicationRoutesTests(TestCase):
         response = self.client.get(reverse('panel:home'))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'DroneHire')
+        self.assertContains(response, 'drishti')
         self.assertContains(response, reverse('accounts:index'))
+        self.assertContains(response, 'css/main.css')
+        self.assertContains(response, 'Find work')
         self.assertTemplateUsed(response, 'panel/home.html')
 
     def test_module_routes_render_shared_template(self):

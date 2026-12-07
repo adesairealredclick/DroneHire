@@ -1,20 +1,54 @@
 {% extends "base.html" %}
 
-{% block title %}DroneHire | Home{% endblock %}
+{% block title %}Drishti | Drone work, well connected{% endblock %}
 
 {% block content %}
-<section class="card">
-    <h1>DroneHire</h1>
-    <p>A modular starting point for the DroneHire platform.</p>
-    <h2>Application areas</h2>
+<section class="hero">
+    <div class="hero-copy">
+        <p class="eyebrow"><span class="eyebrow-line"></span> THE SKY IS YOURS TO WORK IN</p>
+        <h1>Drone work,<br>with a <span class="gradient-text">clearer view.</span></h1>
+        <p class="hero-description">The people, projects, and tools to take your next aerial idea off the ground.</p>
+        <div class="hero-actions">
+            <a class="button button-primary" href="{% url 'jobs:index' %}">Explore opportunities <span aria-hidden="true">↗</span></a>
+            <a class="text-link" href="{% url 'operators:index' %}">Meet the operators <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="hero-note"><span class="status-dot"></span> A better way to get things moving</div>
+    </div>
+    <div class="hero-art" aria-hidden="true">
+        <div class="art-label art-label-top">DRISHTI / FIELD NOTES</div>
+        <div class="art-orbit orbit-outer"></div>
+        <div class="art-orbit orbit-middle"></div>
+        <div class="art-orbit orbit-inner"></div>
+        <div class="art-center">
+            <svg viewBox="0 0 64 64" focusable="false">
+                <path d="M10 32s8-14 22-14 22 14 22 14-8 14-22 14S10 32 10 32Z"></path>
+                <circle cx="32" cy="32" r="8"></circle>
+                <circle class="art-pupil" cx="32" cy="32" r="3"></circle>
+            </svg>
+        </div>
+        <span class="art-cross cross-one">+</span>
+        <span class="art-cross cross-two">+</span>
+        <span class="art-coordinate">28° 36' 50.1"N<br>77° 12' 32.7"E</span>
+        <span class="art-spark">✳</span>
+        <div class="art-label art-label-bottom">SEE WHAT'S POSSIBLE <span>↗</span></div>
+    </div>
+</section>
+
+<section class="platform-section" aria-labelledby="platform-heading">
+    <div class="section-heading">
+        <div>
+            <p class="eyebrow"><span class="eyebrow-line"></span> YOUR NEXT MOVE</p>
+            <h2 id="platform-heading">Everything takes <span class="gradient-text">flight here.</span></h2>
+        </div>
+        <p class="section-intro">A connected space for every side of drone work. Find your place and get moving.</p>
+    </div>
     <ul class="modules">
-        <li><a href="{% url 'accounts:index' %}">Accounts</a></li>
-        <li><a href="{% url 'operators:index' %}">Operators</a></li>
-        <li><a href="{% url 'jobs:index' %}">Jobs</a></li>
-        <li><a href="{% url 'bookings:index' %}">Bookings</a></li>
-        <li><a href="{% url 'reviews:index' %}">Reviews</a></li>
-        <li><a href="{% url 'messaging:index' %}">Messaging</a></li>
-        <li><a href="{% url 'clients:index' %}">Clients</a></li>
+        <li><a class="module-card" href="{% url 'jobs:index' %}"><span class="module-number">01</span><span class="module-title">Find a job</span><span class="module-arrow" aria-hidden="true">↗</span><span class="module-description">Discover projects ready to take off.</span></a></li>
+        <li><a class="module-card" href="{% url 'operators:index' %}"><span class="module-number">02</span><span class="module-title">Find an operator</span><span class="module-arrow" aria-hidden="true">↗</span><span class="module-description">Meet skilled pilots for your next project.</span></a></li>
+        <li><a class="module-card" href="{% url 'clients:index' %}"><span class="module-number">03</span><span class="module-title">For clients</span><span class="module-arrow" aria-hidden="true">↗</span><span class="module-description">Bring your brief to the right people.</span></a></li>
+        <li><a class="module-card" href="{% url 'bookings:index' %}"><span class="module-number">04</span><span class="module-title">Bookings</span><span class="module-arrow" aria-hidden="true">↗</span><span class="module-description">Keep the details of your work in sync.</span></a></li>
+        <li><a class="module-card" href="{% url 'reviews:index' %}"><span class="module-number">05</span><span class="module-title">Reviews</span><span class="module-arrow" aria-hidden="true">↗</span><span class="module-description">Build trust through shared experience.</span></a></li>
+        <li><a class="module-card" href="{% url 'messaging:index' %}"><span class="module-number">06</span><span class="module-title">Messaging</span><span class="module-arrow" aria-hidden="true">↗</span><span class="module-description">Keep good conversations moving.</span></a></li>
     </ul>
 </section>
 {% endblock %}
