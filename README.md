@@ -9,6 +9,7 @@ accounts, operators, jobs, bookings, reviews, messaging, and clients.
 - Django 5.2 project with a SQLite development database
 - Shared Drishti design system, layout, and navigation in `templates/` and `static/`
 - Modular Django applications for the platform domains
+- Seeded Swedish city and account-role reference data
 - Django admin at `/admin/`
 - Environment-based Django settings for local and production use
 - Placeholder pages ready for models, views, forms, and workflows
@@ -159,6 +160,12 @@ The server watches for code changes and reloads automatically.
 | Messaging | `/messaging/` |
 | Clients | `/clients/` |
 | Admin | `/admin/` |
+
+## Reference data
+
+Running `python manage.py migrate` creates the shared `City` and `Role`
+records. The city list contains 17 major Swedish cities and `Other`; the roles
+are `Client`, `Creator (operator)`, and `Administrator`.
 
 ## Create an administrator
 
