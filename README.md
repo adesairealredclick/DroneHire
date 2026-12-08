@@ -1,14 +1,15 @@
 # DroneHire
 
 DroneHire is a modular, server-rendered Django project for a drone-hiring
-platform. It currently provides a shared home page and placeholder areas for
-accounts, operators, jobs, bookings, reviews, messaging, and clients.
+platform. It provides a shared home page, role-based account registration, and
+placeholder areas for operators, jobs, bookings, reviews, messaging, and clients.
 
 ## Features
 
 - Django 5.2 project with a SQLite development database
 - Shared Drishti design system, layout, and navigation in `templates/` and `static/`
 - Modular Django applications for the platform domains
+- Role-based account registration for clients and creators
 - Django admin at `/admin/`
 - Environment-based Django settings for local and production use
 - Placeholder pages ready for models, views, forms, and workflows
@@ -151,7 +152,7 @@ The server watches for code changes and reloads automatically.
 | Area | URL |
 | --- | --- |
 | Home | `/` |
-| Accounts | `/accounts/` |
+| Account registration | `/accounts/` |
 | Operators | `/operators/` |
 | Jobs | `/jobs/` |
 | Bookings | `/bookings/` |
@@ -159,6 +160,11 @@ The server watches for code changes and reloads automatically.
 | Messaging | `/messaging/` |
 | Clients | `/clients/` |
 | Admin | `/admin/` |
+
+Account registration lets a person choose whether to hire a creator or register
+as a creator, then collects their name, Swedish city, email, and password.
+Registration creates and signs in the account. Administrator access is created
+separately with Django's `createsuperuser` command.
 
 ## Create an administrator
 

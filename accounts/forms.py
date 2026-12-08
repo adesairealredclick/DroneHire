@@ -28,7 +28,6 @@ class RegistrationForm(forms.Form):
         widget=forms.RadioSelect,
         label='I am here to',
     )
-    email = forms.EmailField()
     password1 = forms.CharField(
         label='Password',
         strip=False,
