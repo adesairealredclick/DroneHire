@@ -1,11 +1,10 @@
 from django.urls import path
-from django.views.generic import TemplateView
+
+from . import views
 
 app_name = 'accounts'
 
 urlpatterns = [
-    path('', TemplateView.as_view(
-        template_name='modules/index.html',
-        extra_context={'module_title': 'Accounts'},
-    ), name='index'),
+    path('', views.register, name='index'),
+    path('register/', views.register, name='register'),
 ]

@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+
+{% block title %}Create your account | Drishti{% endblock %}
+
+{% block content %}
+<section class="registration-layout">
+    <div class="registration-intro">
+        <p class="eyebrow"><span class="eyebrow-line"></span> A CLEARER WAY TO WORK</p>
+        <h1>Good work<br>starts <span class="gradient-text">here.</span></h1>
+        <p>Join the people bringing great drone projects to life. Tell us a little about yourself to get started.</p>
+        <div class="registration-aside">
+            <span class="registration-aside-mark" aria-hidden="true">✳</span>
+            <span>One community. Every perspective from above.</span>
+        </div>
+    </div>
+
+    <div class="registration-card">
+        <div class="registration-card-heading">
+            <p class="eyebrow"><span class="eyebrow-line"></span> YOUR DRISHTI ACCOUNT</p>
+            <h2>Create your account</h2>
+            <p>It only takes a moment to get started.</p>
+        </div>
+
+        {% if form.non_field_errors %}
+            <div class="form-errors" role="alert">{{ form.non_field_errors }}</div>
+        {% endif %}
+
+        <form method="post" class="registration-form">
+            {% csrf_token %}
+
+            <fieldset class="role-fieldset{% if form.role.errors %} has-errors{% endif %}">
+                <legend>{{ form.role.label }}</legend>
+                <div class="role-options">
+                    {% for choice in form.role %}
+                        <label class="role-option" for="{{ choice.id_for_label }}">
+                            {{ choice.tag }}
+                            <span class="role-option-copy">
+                                <span class="role-option-title">{{ choice.choice_label }}</span>
+                                <span class="role-option-description">{% if forloop.first %}Find the right pilot for your project.{% else %}Find work and grow your career.{% endif %}</span>
+                            </span>
+                            <span class="role-option-check" aria-hidden="true"></span>
+                        </label>
+                    {% endfor %}
+                </div>
+                {% for error in form.role.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+            </fieldset>
+
+            <div class="form-field{% if form.name.errors %} has-errors{% endif %}">
+                <label for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>
+                {{ form.name }}
+                {% for error in form.name.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+            </div>
+
+            <div class="form-field{% if form.city.errors %} has-errors{% endif %}">
+                <label for="{{ form.city.id_for_label }}">Swedish city</label>
+                {{ form.city }}
+                {% for error in form.city.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+            </div>
+
+            <div class="form-field{% if form.email.errors %} has-errors{% endif %}">
+                <label for="{{ form.email.id_for_label }}">{{ form.email.label }}</label>
+                {{ form.email }}
+                {% for error in form.email.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+            </div>
+
+            <div class="form-field{% if form.password1.errors %} has-errors{% endif %}">
+                <label for="{{ form.password1.id_for_label }}">{{ form.password1.label }}</label>
+                {{ form.password1 }}
+                {% for error in form.password1.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+            </div>
+
+            <div class="form-field{% if form.password2.errors %} has-errors{% endif %}">
+                <label for="{{ form.password2.id_for_label }}">{{ form.password2.label }}</label>
+                {{ form.password2 }}
+                {% for error in form.password2.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+            </div>
+
+            <button class="button button-primary registration-submit" type="submit">Create account <span aria-hidden="true">↗</span></button>
+            <p class="registration-terms">By creating an account, you agree to use Drishti respectfully and responsibly.</p>
+        </form>
+    </div>
+</section>
+{% endblock %}

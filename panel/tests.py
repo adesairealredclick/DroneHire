@@ -15,7 +15,6 @@ class ApplicationRoutesTests(TestCase):
 
     def test_module_routes_render_shared_template(self):
         for app in (
-            'accounts',
             'operators',
             'jobs',
             'bookings',
@@ -28,3 +27,9 @@ class ApplicationRoutesTests(TestCase):
 
                 self.assertEqual(response.status_code, 200)
                 self.assertTemplateUsed(response, 'modules/index.html')
+
+    def test_account_route_renders_registration_template(self):
+        response = self.client.get(reverse('accounts:index'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, 'accounts/register.html')
