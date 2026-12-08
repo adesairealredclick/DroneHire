@@ -33,6 +33,13 @@
             <a class="header-cta" href="{% url 'accounts:index' %}">Get started <span aria-hidden="true">↗</span></a>
         </div>
     </header>
+    {% if messages %}
+        <div class="message-list" aria-live="polite">
+            {% for message in messages %}
+                <p class="message message-{{ message.tags }}">{{ message }}</p>
+            {% endfor %}
+        </div>
+    {% endif %}
     <main class="page-shell">{% block content %}{% endblock %}</main>
     <footer class="site-footer">
         <div class="footer-inner">
