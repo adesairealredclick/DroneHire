@@ -8,6 +8,55 @@ from django.db.models import Q
 from .models import AccountProfile, City, Role
 
 
+class PasswordResetRequestForm(forms.Form):
+    email = forms.EmailField(max_length=150)
+
+    def clean_email(self):
+        return self.cleaned_data['email'].strip().lower()
+
+
+class OTPVerificationForm(forms.Form):
+    code = forms.CharField(
+        max_length=32,
+        strip=False,
+        widget=forms.TextInput(attrs={
+            'autocomplete': 'one-time-code',
+            'inputmode': 'numeric',
+        }),
+    )
+
+
+class SetNewPasswordForm(forms.Form):
+    password1 = forms.CharField(
+        label='New password',
+        strip=False,
+        widget=forms.PasswordInput(attrs={'autocomplete': 'new-password'}),
+    )
+    password2 = forms.CharField(
+        label='Confirm new password',
+        strip=False,
+        widget=forms.PasswordInput(attrs={'autocomplete': 'new-password'}),
+    )
+
+    def __init__(self, user, *args, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+
+    def clean(self):
+        cleaned_data = super().clean()
+        password1 = cleaned_data.get('password1')
+        password2 = cleaned_data.get('password2')
+        if password1 and password2:
+            if password1 != password2:
+                self.add_error('password2', 'The passwords do not match.')
+            else:
+                try:
+                    validate_password(password2, self.user)
+                except ValidationError as error:
+                    self.add_error('password2', error)
+        return cleaned_data
+
+
 class RegistrationRoleField(forms.ModelChoiceField):
     def label_from_instance(self, role):
         if role.code == 'client':

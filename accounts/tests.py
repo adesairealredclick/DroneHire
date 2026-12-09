@@ -1,8 +1,14 @@
-from django.contrib.auth import get_user_model
-from django.test import TestCase
-from django.urls import reverse
+import re
+from datetime import timedelta
 
-from .models import AccountProfile, City, Role
+from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import check_password
+from django.core import mail
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from .models import AccountProfile, City, EmailOTP, Role
 
 
 class RegistrationTests(TestCase):
@@ -109,3 +115,153 @@ class RegistrationTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'The passwords do not match.')
         self.assertFalse(get_user_model().objects.exists())
+
+
+@override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+class PasswordResetTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = get_user_model().objects.create_user(
+            username='reset@example.com',
+            email='reset@example.com',
+            password='OriginalStrongPassword!702',
+        )
+
+    def request_code(self, email='reset@example.com'):
+        return self.client.post(
+            reverse('accounts:request_password_reset'),
+            {'email': email},
+        )
+
+    def code_from_email(self):
+        match = re.search(r'code is (\d{6})', mail.outbox[-1].body)
+        self.assertIsNotNone(match)
+        return match.group(1)
+
+    def test_request_emails_six_digit_hashed_code_with_ten_minute_expiry(self):
+        before_request = timezone.now()
+        response = self.request_code()
+
+        self.assertRedirects(
+            response,
+            reverse('accounts:verify_password_reset'),
+            fetch_redirect_response=False,
+        )
+        self.assertEqual(len(mail.outbox), 1)
+        otp = EmailOTP.objects.get(user=self.user)
+        code = self.code_from_email()
+        self.assertEqual(len(code), 6)
+        self.assertNotEqual(otp.code_hash, code)
+        self.assertTrue(check_password(code, otp.code_hash))
+        self.assertGreaterEqual(
+            otp.expires_at,
+            before_request + timedelta(minutes=10) - timedelta(seconds=2),
+        )
+        self.assertLessEqual(
+            otp.expires_at,
+            timezone.now() + timedelta(minutes=10),
+        )
+
+    def test_unknown_email_gets_same_redirect_without_email_or_otp(self):
+        response = self.request_code('nobody@example.com')
+
+        self.assertRedirects(
+            response,
+            reverse('accounts:verify_password_reset'),
+            fetch_redirect_response=False,
+        )
+        self.assertEqual(mail.outbox, [])
+        self.assertFalse(EmailOTP.objects.exists())
+
+    def test_five_wrong_codes_exhaust_the_otp(self):
+        self.request_code()
+        otp = EmailOTP.objects.get(user=self.user)
+        code = self.code_from_email()
+        wrong_code = '000000' if code != '000000' else '000001'
+
+        for attempt in range(1, 6):
+            response = self.client.post(
+                reverse('accounts:verify_password_reset'),
+                {'code': wrong_code},
+            )
+            self.assertEqual(response.status_code, 200)
+            otp.refresh_from_db()
+            self.assertEqual(otp.attempts, attempt)
+
+        self.assertNotIn(
+            'password_reset_otp_id',
+            self.client.session,
+        )
+        response = self.client.post(
+            reverse('accounts:verify_password_reset'),
+            {'code': code},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(self.client.session.get('password_reset_verified_otp_id'))
+        self.assertTrue(self.user.check_password('OriginalStrongPassword!702'))
+
+    def test_verified_code_sets_new_password_without_authenticating_user(self):
+        self.request_code()
+        code = self.code_from_email()
+        response = self.client.post(
+            reverse('accounts:verify_password_reset'),
+            {'code': code},
+        )
+
+        self.assertRedirects(
+            response,
+            reverse('accounts:set_new_password'),
+            fetch_redirect_response=False,
+        )
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+        response = self.client.post(
+            reverse('accounts:set_new_password'),
+            {
+                'password1': 'ResetSecurePassword!789',
+                'password2': 'ResetSecurePassword!789',
+            },
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Your password has been changed successfully.')
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password('ResetSecurePassword!789'))
+        self.assertFalse(EmailOTP.objects.exists())
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_expired_code_cannot_be_verified(self):
+        self.request_code()
+        otp = EmailOTP.objects.get(user=self.user)
+        otp.expires_at = timezone.now() - timedelta(seconds=1)
+        otp.save(update_fields=['expires_at'])
+
+        response = self.client.post(
+            reverse('accounts:verify_password_reset'),
+            {'code': self.code_from_email()},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'This code is invalid or expired.')
+        self.assertIsNone(self.client.session.get('password_reset_verified_otp_id'))
+
+    def test_password_mismatch_does_not_change_password_or_consume_code(self):
+        self.request_code()
+        self.client.post(
+            reverse('accounts:verify_password_reset'),
+            {'code': self.code_from_email()},
+        )
+
+        response = self.client.post(
+            reverse('accounts:set_new_password'),
+            {
+                'password1': 'ResetSecurePassword!789',
+                'password2': 'DifferentSecurePassword!789',
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'The passwords do not match.')
+        self.assertTrue(self.user.check_password('OriginalStrongPassword!702'))
+        self.assertTrue(EmailOTP.objects.filter(user=self.user).exists())
