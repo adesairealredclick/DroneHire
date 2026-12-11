@@ -1,5 +1,5 @@
 from django import forms
-from django.contrib.auth import get_user_model
+from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -13,6 +13,52 @@ class PasswordResetRequestForm(forms.Form):
 
     def clean_email(self):
         return self.cleaned_data['email'].strip().lower()
+
+
+class LoginForm(forms.Form):
+    email = forms.EmailField(
+        max_length=150,
+        widget=forms.EmailInput(attrs={
+            'autocomplete': 'email',
+            'placeholder': 'you@example.com',
+        }),
+    )
+    password = forms.CharField(
+        strip=False,
+        widget=forms.PasswordInput(attrs={'autocomplete': 'current-password'}),
+    )
+
+    def __init__(self, *args, request=None, **kwargs):
+        self.request = request
+        self.user = None
+        super().__init__(*args, **kwargs)
+
+    def clean(self):
+        cleaned_data = super().clean()
+        email = cleaned_data.get('email')
+        password = cleaned_data.get('password')
+        if email and password:
+            email = email.strip().lower()
+            cleaned_data['email'] = email
+            user_model = get_user_model()
+            user = user_model.objects.filter(
+                email__iexact=email,
+                is_active=True,
+            ).first()
+            if user is None:
+                raise forms.ValidationError(
+                    'Email or password is incorrect.',
+                )
+            self.user = authenticate(
+                self.request,
+                username=user.username,
+                password=password,
+            )
+            if self.user is None:
+                raise forms.ValidationError(
+                    'Email or password is incorrect.',
+                )
+        return cleaned_data
 
 
 class OTPVerificationForm(forms.Form):

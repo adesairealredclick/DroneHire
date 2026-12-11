@@ -1,40 +1,207 @@
+import logging
 import secrets
+from smtplib import SMTPException
 from datetime import timedelta
 
 from django.contrib import messages
-from django.contrib.auth import get_user_model, login
+from django.contrib.auth import get_user_model, login, logout
 from django.contrib.auth.hashers import check_password, make_password
 from django.core.mail import send_mail
 from django.db import transaction
 from django.shortcuts import redirect, render
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 
 from .forms import (
+    LoginForm,
     OTPVerificationForm,
     PasswordResetRequestForm,
     RegistrationForm,
     SetNewPasswordForm,
 )
-from .models import EmailOTP
+from .models import AccountProfile, City, EmailOTP, Role
 
 PASSWORD_RESET_OTP_SESSION_KEY = 'password_reset_otp_id'
 PASSWORD_RESET_VERIFIED_SESSION_KEY = 'password_reset_verified_otp_id'
+REGISTRATION_OTP_SESSION_KEY = 'registration_otp_id'
+REGISTRATION_DATA_SESSION_KEY = 'registration_data'
+LOGIN_OTP_SESSION_KEY = 'login_otp_id'
+LOGIN_NEXT_SESSION_KEY = 'login_next'
 PASSWORD_RESET_OTP_LIFETIME = timedelta(minutes=10)
 PASSWORD_RESET_OTP_MAX_ATTEMPTS = 5
+SMTP_UNAVAILABLE_MESSAGE = (
+    'Email could not be sent. Check RESEND_API_KEY and RESEND_FROM_EMAIL, '
+    'and make sure the sender domain is verified in Resend.'
+)
+logger = logging.getLogger(__name__)
+
+
+def create_account_otp(email, purpose, user=None):
+    code = f'{secrets.randbelow(1_000_000):06d}'
+    EmailOTP.objects.filter(user=user, purpose=purpose).delete()
+    otp = EmailOTP.objects.create(
+        user=user,
+        purpose=purpose,
+        code_hash=make_password(code),
+        expires_at=timezone.now() + PASSWORD_RESET_OTP_LIFETIME,
+    )
+    try:
+        sent_count = send_mail(
+            'Your Drishti verification code',
+            (
+                f'Your Drishti {purpose.replace("_", " ")} verification code is {code}. '
+                'It expires in 10 minutes. If you did not request this code, '
+                'you can ignore this email.'
+            ),
+            None,
+            [email],
+            fail_silently=False,
+        )
+    except (OSError, SMTPException):
+        otp.delete()
+        raise
+    if sent_count != 1:
+        otp.delete()
+        raise SMTPException('The verification email was not sent.')
+    return otp
+
+
+def verify_account_otp(request):
+    otp_id = None
+    purpose = None
+    if request.session.get(REGISTRATION_OTP_SESSION_KEY):
+        otp_id = request.session[REGISTRATION_OTP_SESSION_KEY]
+        purpose = EmailOTP.Purpose.REGISTRATION
+    elif request.session.get(LOGIN_OTP_SESSION_KEY):
+        otp_id = request.session[LOGIN_OTP_SESSION_KEY]
+        purpose = EmailOTP.Purpose.LOGIN
+
+    form = OTPVerificationForm(request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        with transaction.atomic():
+            otp = (
+                EmailOTP.objects.select_for_update()
+                .select_related('user')
+                .filter(pk=otp_id, purpose=purpose)
+                .first()
+            )
+            if (
+                otp is None
+                or otp.expires_at <= timezone.now()
+                or otp.attempts >= PASSWORD_RESET_OTP_MAX_ATTEMPTS
+                or otp.verified_at is not None
+            ):
+                form.add_error(None, 'This code is invalid or expired.')
+            elif not check_password(form.cleaned_data['code'], otp.code_hash):
+                otp.attempts += 1
+                otp.save(update_fields=['attempts'])
+                form.add_error(None, 'This code is invalid or expired.')
+            elif purpose == EmailOTP.Purpose.REGISTRATION:
+                data = request.session.get(REGISTRATION_DATA_SESSION_KEY)
+                if not data:
+                    form.add_error(None, 'This registration request has expired.')
+                else:
+                    city = City.objects.filter(pk=data['city']).first()
+                    role = Role.objects.filter(pk=data['role'], code__in=('client', 'creator')).first()
+                    if city is None or role is None:
+                        form.add_error(None, 'This registration request has expired.')
+                    else:
+                        user_model = get_user_model()
+                        user = user_model.objects.create_user(
+                            username=data['email'],
+                            email=data['email'],
+                            first_name=data['name'],
+                            password=data['password'],
+                        )
+                        AccountProfile.objects.create(user=user, city=city, role=role)
+                        otp.delete()
+                        request.session.pop(REGISTRATION_OTP_SESSION_KEY, None)
+                        request.session.pop(REGISTRATION_DATA_SESSION_KEY, None)
+                        login(request, user)
+                        messages.success(request, 'Your Drishti account is ready.')
+                        return redirect('panel:home')
+            else:
+                otp.verified_at = timezone.now()
+                otp.save(update_fields=['verified_at'])
+                login(request, otp.user)
+                next_url = request.session.pop(LOGIN_NEXT_SESSION_KEY, '')
+                request.session.pop(LOGIN_OTP_SESSION_KEY, None)
+                otp.delete()
+                if url_has_allowed_host_and_scheme(
+                    next_url,
+                    allowed_hosts={request.get_host()},
+                    require_https=request.is_secure(),
+                ):
+                    return redirect(next_url)
+                return redirect('panel:home')
+
+    if otp_id is None:
+        form.add_error(None, 'There is no verification code pending.')
+
+    return render(request, 'accounts/verify_account.html', {'form': form})
 
 
 def register(request):
     if request.method == 'POST':
         form = RegistrationForm(request.POST)
         if form.is_valid():
-            user = form.save()
-            login(request, user)
-            messages.success(request, 'Your Drishti account is ready.')
-            return redirect('panel:home')
+            cleaned = form.cleaned_data
+            email = cleaned['email']
+            try:
+                otp = create_account_otp(email, EmailOTP.Purpose.REGISTRATION)
+            except (OSError, SMTPException):
+                logger.exception('Could not send registration verification email')
+                form.add_error(None, SMTP_UNAVAILABLE_MESSAGE)
+            else:
+                request.session[REGISTRATION_OTP_SESSION_KEY] = otp.pk
+                request.session[REGISTRATION_DATA_SESSION_KEY] = {
+                    'name': cleaned['name'],
+                    'email': email,
+                    'city': cleaned['city'].pk,
+                    'role': cleaned['role'].pk,
+                    'password': cleaned['password1'],
+                }
+                return redirect('accounts:verify_account_otp')
     else:
         form = RegistrationForm()
 
     return render(request, 'accounts/register.html', {'form': form})
+
+
+def login_view(request):
+    if request.user.is_authenticated:
+        return redirect('panel:home')
+
+    form = LoginForm(request.POST or None, request=request)
+    if request.method == 'POST' and form.is_valid():
+        next_url = request.POST.get('next', '')
+        try:
+            otp = create_account_otp(
+                form.cleaned_data['email'],
+                EmailOTP.Purpose.LOGIN,
+                form.user,
+            )
+        except (OSError, SMTPException):
+            logger.exception('Could not send login verification email')
+            form.add_error(None, SMTP_UNAVAILABLE_MESSAGE)
+        else:
+            request.session[LOGIN_OTP_SESSION_KEY] = otp.pk
+            request.session[LOGIN_NEXT_SESSION_KEY] = next_url
+            return redirect('accounts:verify_account_otp')
+
+    return render(
+        request,
+        'accounts/login.html',
+        {
+            'form': form,
+            'next': request.POST.get('next', '') or request.GET.get('next', ''),
+        },
+    )
+
+
+def logout_view(request):
+    logout(request)
+    return redirect('accounts:login')
 
 
 def request_password_reset(request):
@@ -51,33 +218,39 @@ def request_password_reset(request):
             ).first()
             if user:
                 code = f'{secrets.randbelow(1_000_000):06d}'
-                with transaction.atomic():
-                    EmailOTP.objects.filter(
-                        user=user,
-                        purpose=EmailOTP.Purpose.PASSWORD_RESET,
-                    ).delete()
-                    otp = EmailOTP.objects.create(
-                        user=user,
-                        purpose=EmailOTP.Purpose.PASSWORD_RESET,
-                        code_hash=make_password(code),
-                        expires_at=timezone.now() + PASSWORD_RESET_OTP_LIFETIME,
-                    )
-                    sent_count = send_mail(
-                        'Your Drishti password reset code',
-                        (
-                            f'Your password reset code is {code}. '
-                            'It expires in 10 minutes. If you did not request '
-                            'this code, you can ignore this email.'
-                        ),
-                        None,
-                        [user.email],
-                        fail_silently=False,
-                    )
-                    if sent_count != 1:
-                        raise RuntimeError('The password reset email was not sent.')
-                request.session[PASSWORD_RESET_OTP_SESSION_KEY] = otp.pk
-
-            return redirect('accounts:verify_password_reset')
+                try:
+                    with transaction.atomic():
+                        EmailOTP.objects.filter(
+                            user=user,
+                            purpose=EmailOTP.Purpose.PASSWORD_RESET,
+                        ).delete()
+                        otp = EmailOTP.objects.create(
+                            user=user,
+                            purpose=EmailOTP.Purpose.PASSWORD_RESET,
+                            code_hash=make_password(code),
+                            expires_at=timezone.now() + PASSWORD_RESET_OTP_LIFETIME,
+                        )
+                        sent_count = send_mail(
+                            'Your Drishti password reset code',
+                            (
+                                f'Your password reset code is {code}. '
+                                'It expires in 10 minutes. If you did not request '
+                                'this code, you can ignore this email.'
+                            ),
+                            None,
+                            [user.email],
+                            fail_silently=False,
+                        )
+                        if sent_count != 1:
+                            raise SMTPException('The password reset email was not sent.')
+                except (OSError, SMTPException):
+                    logger.exception('Could not send password reset email')
+                    form.add_error(None, SMTP_UNAVAILABLE_MESSAGE)
+                else:
+                    request.session[PASSWORD_RESET_OTP_SESSION_KEY] = otp.pk
+                    return redirect('accounts:verify_password_reset')
+            else:
+                return redirect('accounts:verify_password_reset')
     else:
         form = PasswordResetRequestForm()
 

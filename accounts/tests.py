@@ -1,5 +1,6 @@
 import re
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import check_password
@@ -11,6 +12,7 @@ from django.utils import timezone
 from .models import AccountProfile, City, EmailOTP, Role
 
 
+@override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
 class RegistrationTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -31,6 +33,11 @@ class RegistrationTests(TestCase):
         data.update(overrides)
         return data
 
+    def code_from_email(self):
+        match = re.search(r'verification code is (\d{6})', mail.outbox[-1].body)
+        self.assertIsNotNone(match)
+        return match.group(1)
+
     def test_registration_page_shows_role_choices_and_city_selector(self):
         response = self.client.get(reverse('accounts:register'))
 
@@ -45,9 +52,19 @@ class RegistrationTests(TestCase):
         response = self.client.post(
             reverse('accounts:register'),
             self.registration_data(),
-            follow=True,
         )
 
+        self.assertRedirects(
+            response,
+            reverse('accounts:verify_account_otp'),
+            fetch_redirect_response=False,
+        )
+        self.assertEqual(get_user_model().objects.count(), 0)
+        response = self.client.post(
+            reverse('accounts:verify_account_otp'),
+            {'code': self.code_from_email()},
+            follow=True,
+        )
         self.assertEqual(response.status_code, 200)
         user = get_user_model().objects.get(email='alex@example.com')
         profile = AccountProfile.objects.get(user=user)
@@ -68,6 +85,10 @@ class RegistrationTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 302)
+        self.client.post(
+            reverse('accounts:verify_account_otp'),
+            {'code': self.code_from_email()},
+        )
         user = get_user_model().objects.get(email='creator@example.com')
         self.assertEqual(user.account_profile.role, self.creator_role)
 
@@ -115,6 +136,166 @@ class RegistrationTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'The passwords do not match.')
         self.assertFalse(get_user_model().objects.exists())
+
+    def test_registration_shows_smtp_setup_when_email_cannot_be_sent(self):
+        with patch(
+            'accounts.views.send_mail',
+            side_effect=ConnectionRefusedError,
+        ):
+            response = self.client.post(
+                reverse('accounts:register'),
+                self.registration_data(),
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'RESEND_API_KEY')
+        self.assertFalse(get_user_model().objects.exists())
+        self.assertFalse(EmailOTP.objects.exists())
+
+
+@override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+class LoginTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = get_user_model().objects.create_user(
+            username='login@example.com',
+            email='login@example.com',
+            password='LoginStrongPassword!702',
+        )
+
+    def test_login_page_is_available(self):
+        response = self.client.get(reverse('accounts:login'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Welcome')
+        self.assertContains(response, 'Sign in')
+
+    def code_from_email(self):
+        match = re.search(r'verification code is (\d{6})', mail.outbox[-1].body)
+        self.assertIsNotNone(match)
+        return match.group(1)
+
+    def test_valid_email_and_password_logs_user_in(self):
+        response = self.client.post(
+            reverse('accounts:login'),
+            {
+                'email': 'LOGIN@example.com',
+                'password': 'LoginStrongPassword!702',
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse('accounts:verify_account_otp'),
+            fetch_redirect_response=False,
+        )
+        self.assertNotIn('_auth_user_id', self.client.session)
+        response = self.client.post(
+            reverse('accounts:verify_account_otp'),
+            {'code': self.code_from_email()},
+        )
+        self.assertRedirects(
+            response,
+            reverse('panel:home'),
+            fetch_redirect_response=False,
+        )
+        self.assertEqual(
+            str(self.client.session['_auth_user_id']),
+            str(self.user.pk),
+        )
+
+    def test_invalid_credentials_do_not_log_user_in(self):
+        response = self.client.post(
+            reverse('accounts:login'),
+            {
+                'email': 'login@example.com',
+                'password': 'WrongPassword!702',
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Email or password is incorrect.')
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_login_shows_smtp_setup_when_email_cannot_be_sent(self):
+        with patch(
+            'accounts.views.send_mail',
+            side_effect=ConnectionRefusedError,
+        ):
+            response = self.client.post(
+                reverse('accounts:login'),
+                {
+                    'email': 'login@example.com',
+                    'password': 'LoginStrongPassword!702',
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'RESEND_API_KEY')
+        self.assertNotIn('_auth_user_id', self.client.session)
+        self.assertFalse(EmailOTP.objects.exists())
+
+    def test_logout_logs_user_out(self):
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse('accounts:logout'))
+
+        self.assertRedirects(
+            response,
+            reverse('accounts:login'),
+            fetch_redirect_response=False,
+        )
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_login_honors_safe_next_url(self):
+        response = self.client.post(
+            reverse('accounts:login'),
+            {
+                'email': 'login@example.com',
+                'password': 'LoginStrongPassword!702',
+                'next': '/accounts/register/',
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse('accounts:verify_account_otp'),
+            fetch_redirect_response=False,
+        )
+        response = self.client.post(
+            reverse('accounts:verify_account_otp'),
+            {'code': self.code_from_email()},
+        )
+        self.assertRedirects(
+            response,
+            reverse('accounts:register'),
+            fetch_redirect_response=False,
+        )
+
+    def test_login_rejects_external_next_url(self):
+        response = self.client.post(
+            reverse('accounts:login'),
+            {
+                'email': 'login@example.com',
+                'password': 'LoginStrongPassword!702',
+                'next': 'https://example.com/',
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse('accounts:verify_account_otp'),
+            fetch_redirect_response=False,
+        )
+        response = self.client.post(
+            reverse('accounts:verify_account_otp'),
+            {'code': self.code_from_email()},
+        )
+        self.assertRedirects(
+            response,
+            reverse('panel:home'),
+            fetch_redirect_response=False,
+        )
 
 
 @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
@@ -171,6 +352,17 @@ class PasswordResetTests(TestCase):
             fetch_redirect_response=False,
         )
         self.assertEqual(mail.outbox, [])
+        self.assertFalse(EmailOTP.objects.exists())
+
+    def test_password_reset_shows_smtp_setup_when_email_cannot_be_sent(self):
+        with patch(
+            'accounts.views.send_mail',
+            side_effect=ConnectionRefusedError,
+        ):
+            response = self.request_code()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'RESEND_API_KEY')
         self.assertFalse(EmailOTP.objects.exists())
 
     def test_five_wrong_codes_exhaust_the_otp(self):

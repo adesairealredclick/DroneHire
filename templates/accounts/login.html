@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+
+{% block title %}Sign in | Drishti{% endblock %}
+
+{% block content %}
+<section class="registration-layout">
+    <div class="registration-intro">
+        <p class="eyebrow"><span class="eyebrow-line"></span> YOUR WORKSPACE</p>
+        <h1>Welcome<br><span class="gradient-text">back.</span></h1>
+        <p>Sign in to manage projects, find work, and stay connected with the Drishti community.</p>
+    </div>
+
+    <div class="registration-card">
+        <div class="registration-card-heading">
+            <p class="eyebrow"><span class="eyebrow-line"></span> DRISHTI ACCOUNT</p>
+            <h2>Sign in</h2>
+            <p>Enter your account details below.</p>
+        </div>
+
+        <form method="post" class="registration-form">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ next }}">
+            {% if form.non_field_errors %}
+                <div class="form-errors" role="alert">{{ form.non_field_errors }}</div>
+            {% endif %}
+
+            <div class="form-field{% if form.email.errors %} has-errors{% endif %}">
+                <label for="{{ form.email.id_for_label }}">Email</label>
+                {{ form.email }}
+                {% for error in form.email.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+            </div>
+
+            <div class="form-field{% if form.password.errors %} has-errors{% endif %}">
+                <label for="{{ form.password.id_for_label }}">Password</label>
+                {{ form.password }}
+                {% for error in form.password.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+            </div>
+
+            <button class="button button-primary registration-submit" type="submit">Sign in <span aria-hidden="true">↗</span></button>
+            <p><a href="{% url 'accounts:request_password_reset' %}">Forgot your password?</a></p>
+            <p>New to Drishti? <a href="{% url 'accounts:register' %}">Create an account</a></p>
+        </form>
+    </div>
+</section>
+{% endblock %}

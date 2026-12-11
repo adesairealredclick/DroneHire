@@ -5,11 +5,15 @@ from django.db import models
 class EmailOTP(models.Model):
     class Purpose(models.TextChoices):
         PASSWORD_RESET = 'password_reset', 'Password reset'
+        REGISTRATION = 'registration', 'Registration'
+        LOGIN = 'login', 'Login'
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
         related_name='email_otps',
+        null=True,
+        blank=True,
     )
     purpose = models.CharField(max_length=32, choices=Purpose.choices)
     code_hash = models.CharField(max_length=128)
