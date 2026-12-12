@@ -9,6 +9,7 @@ from django.contrib.auth.hashers import check_password, make_password
 from django.core.mail import send_mail
 from django.db import transaction
 from django.shortcuts import redirect, render
+from django.template.loader import render_to_string
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils import timezone
 
@@ -36,6 +37,46 @@ SMTP_UNAVAILABLE_MESSAGE = (
 logger = logging.getLogger(__name__)
 
 
+def send_otp_email(email, purpose, code):
+    email_content = {
+        EmailOTP.Purpose.REGISTRATION: {
+            'subject': 'Verify your Drishti account',
+            'purpose_label': 'account registration',
+            'heading': 'Verify your email',
+            'intro': 'Use this code to finish creating your Drishti account.',
+        },
+        EmailOTP.Purpose.LOGIN: {
+            'subject': 'Your Drishti sign-in code',
+            'purpose_label': 'sign-in',
+            'heading': 'Welcome back',
+            'intro': 'Use this code to securely complete your sign-in.',
+        },
+        EmailOTP.Purpose.PASSWORD_RESET: {
+            'subject': 'Your Drishti password reset code',
+            'purpose_label': 'password reset',
+            'heading': 'Reset your password',
+            'intro': 'Use this code to continue resetting your password.',
+        },
+    }[purpose]
+    context = {
+        **email_content,
+        'code': code,
+        'expiry_minutes': int(PASSWORD_RESET_OTP_LIFETIME.total_seconds() // 60),
+    }
+    text_body = render_to_string('emails/otp.txt', context)
+    html_body = render_to_string('emails/otp.html', context)
+    sent_count = send_mail(
+        email_content['subject'],
+        text_body,
+        None,
+        [email],
+        fail_silently=False,
+        html_message=html_body,
+    )
+    if sent_count != 1:
+        raise SMTPException('The verification email was not sent.')
+
+
 def create_account_otp(email, purpose, user=None):
     code = f'{secrets.randbelow(1_000_000):06d}'
     EmailOTP.objects.filter(user=user, purpose=purpose).delete()
@@ -46,23 +87,10 @@ def create_account_otp(email, purpose, user=None):
         expires_at=timezone.now() + PASSWORD_RESET_OTP_LIFETIME,
     )
     try:
-        sent_count = send_mail(
-            'Your Drishti verification code',
-            (
-                f'Your Drishti {purpose.replace("_", " ")} verification code is {code}. '
-                'It expires in 10 minutes. If you did not request this code, '
-                'you can ignore this email.'
-            ),
-            None,
-            [email],
-            fail_silently=False,
-        )
+        send_otp_email(email, purpose, code)
     except (OSError, SMTPException):
         otp.delete()
         raise
-    if sent_count != 1:
-        otp.delete()
-        raise SMTPException('The verification email was not sent.')
     return otp
 
 
@@ -230,19 +258,11 @@ def request_password_reset(request):
                             code_hash=make_password(code),
                             expires_at=timezone.now() + PASSWORD_RESET_OTP_LIFETIME,
                         )
-                        sent_count = send_mail(
-                            'Your Drishti password reset code',
-                            (
-                                f'Your password reset code is {code}. '
-                                'It expires in 10 minutes. If you did not request '
-                                'this code, you can ignore this email.'
-                            ),
-                            None,
-                            [user.email],
-                            fail_silently=False,
+                        send_otp_email(
+                            user.email,
+                            EmailOTP.Purpose.PASSWORD_RESET,
+                            code,
                         )
-                        if sent_count != 1:
-                            raise SMTPException('The password reset email was not sent.')
                 except (OSError, SMTPException):
                     logger.exception('Could not send password reset email')
                     form.add_error(None, SMTP_UNAVAILABLE_MESSAGE)

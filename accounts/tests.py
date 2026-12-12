@@ -60,9 +60,18 @@ class RegistrationTests(TestCase):
             fetch_redirect_response=False,
         )
         self.assertEqual(get_user_model().objects.count(), 0)
+        code = self.code_from_email()
+        email = mail.outbox[-1]
+        self.assertIn(code, email.body)
+        self.assertEqual(len(email.alternatives), 1)
+        html_body, content_type = email.alternatives[0]
+        self.assertEqual(content_type, 'text/html')
+        self.assertIn(code, html_body)
+        self.assertIn('#fffaf5', html_body)
+        self.assertIn('drishti', html_body)
         response = self.client.post(
             reverse('accounts:verify_account_otp'),
-            {'code': self.code_from_email()},
+            {'code': code},
             follow=True,
         )
         self.assertEqual(response.status_code, 200)

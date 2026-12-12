@@ -12,7 +12,7 @@ placeholder areas for operators, jobs, bookings, reviews, messaging, and clients
 - Role-based account registration for clients and creators
 - Email OTP verification for registration and login
 - Email OTP password reset with expiring, single-use verification codes
-- Transactional OTP email delivery through Resend SMTP
+- Branded HTML and plain-text OTP emails through Resend SMTP
 - Django admin at `/admin/`
 - Environment-based Django settings for local and production use
 - Placeholder pages ready for models, views, forms, and workflows
@@ -105,6 +105,8 @@ Copy-Item .env.example .env
 
 Edit `.env` and set your Resend API key and sender address. Django loads `.env`
 automatically at startup; `.env` is ignored by Git and should not be committed.
+The project uses certifi's current CA bundle to validate Resend's SMTP TLS
+certificate.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
