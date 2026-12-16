@@ -1,8 +1,24 @@
-from django.contrib.auth import get_user_model
-from django.test import TestCase
-from django.urls import reverse
+import re
+from datetime import timedelta
 
-from .models import AccountProfile, City, Role
+from django.contrib.auth import get_user_model
+from django.core import mail
+from django.core.cache import cache
+from django.test import TestCase, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from .models import (
+    AccountProfile,
+    City,
+    PasswordResetOTP,
+    PasswordResetRateLimit,
+    Role,
+)
+from .views import (
+    PASSWORD_RESET_OTP_SESSION_KEY,
+    allow_password_reset_request,
+)
 
 
 class RegistrationTests(TestCase):
@@ -109,3 +125,139 @@ class RegistrationTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'The passwords do not match.')
         self.assertFalse(get_user_model().objects.exists())
+
+
+@override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+class PasswordResetTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.user = get_user_model().objects.create_user(
+            username='alex@example.com',
+            email='alex@example.com',
+            password='OriginalStrong!702',
+            is_active=True,
+        )
+
+    def request_code(self, email='alex@example.com'):
+        return self.client.post(
+            reverse('accounts:request_password_reset'),
+            {'email': email},
+        )
+
+    def sent_code(self):
+        match = re.search(r'\b(\d{6})\b', mail.outbox[0].body)
+        self.assertIsNotNone(match)
+        return match.group(1)
+
+    def test_reset_flow_verifies_code_and_updates_password(self):
+        response = self.request_code()
+
+        self.assertRedirects(response, reverse('accounts:verify_password_reset'))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(PasswordResetOTP.objects.filter(user=self.user).count(), 1)
+
+        response = self.client.post(
+            reverse('accounts:verify_password_reset'),
+            {'code': self.sent_code()},
+        )
+        self.assertRedirects(response, reverse('accounts:set_new_password'))
+
+        response = self.client.post(
+            reverse('accounts:set_new_password'),
+            {
+                'password1': 'NewStrongPassword!835',
+                'password2': 'NewStrongPassword!835',
+            },
+        )
+
+        self.assertRedirects(
+            response,
+            reverse('accounts:password_reset_complete'),
+        )
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password('NewStrongPassword!835'))
+        self.assertFalse(PasswordResetOTP.objects.filter(user=self.user).exists())
+
+    def test_unknown_email_gets_same_confirmation_without_sending_email(self):
+        unknown_response = self.request_code('missing@example.com')
+
+        self.assertRedirects(
+            unknown_response,
+            reverse('accounts:verify_password_reset'),
+        )
+        self.assertEqual(PasswordResetOTP.objects.count(), 0)
+        self.assertEqual(mail.outbox, [])
+
+        known_response = self.request_code()
+        self.assertEqual(known_response.status_code, unknown_response.status_code)
+        self.assertEqual(known_response.url, unknown_response.url)
+        self.assertEqual(
+            list(known_response.wsgi_request._messages)[0].message,
+            list(unknown_response.wsgi_request._messages)[0].message,
+        )
+
+    def test_expired_code_is_rejected(self):
+        self.request_code()
+        otp = PasswordResetOTP.objects.get(user=self.user)
+        PasswordResetOTP.objects.filter(pk=otp.pk).update(
+            expires_at=timezone.now() - timedelta(seconds=1),
+        )
+
+        response = self.client.post(
+            reverse('accounts:verify_password_reset'),
+            {'code': self.sent_code()},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'This code is invalid or expired.')
+
+    def test_five_invalid_codes_exhaust_the_otp(self):
+        self.request_code()
+
+        for _ in range(5):
+            response = self.client.post(
+                reverse('accounts:verify_password_reset'),
+                {'code': '000000'},
+            )
+            self.assertEqual(response.status_code, 200)
+
+        response = self.client.post(
+            reverse('accounts:verify_password_reset'),
+            {'code': self.sent_code()},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'This code is invalid or expired.')
+        self.assertNotIn(PASSWORD_RESET_OTP_SESSION_KEY, self.client.session)
+
+    def test_email_limit_is_five_and_database_still_blocks_after_cache_clear(self):
+        now = timezone.now()
+        for _ in range(5):
+            self.assertTrue(
+                allow_password_reset_request('alex@example.com', '192.0.2.1', now),
+            )
+
+        cache.clear()
+
+        self.assertFalse(
+            allow_password_reset_request(' alex@EXAMPLE.com ', '192.0.2.1', now),
+        )
+        self.assertEqual(
+            PasswordResetRateLimit.objects.get(scope='email').count,
+            5,
+        )
+
+    def test_ip_limit_is_twenty_per_hour(self):
+        now = timezone.now()
+        for index in range(20):
+            self.assertTrue(
+                allow_password_reset_request(
+                    f'user{index}@example.com',
+                    '192.0.2.2',
+                    now,
+                ),
+            )
+
+        self.assertFalse(
+            allow_password_reset_request('last@example.com', '192.0.2.2', now),
+        )

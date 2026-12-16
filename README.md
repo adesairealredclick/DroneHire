@@ -10,6 +10,8 @@ placeholder areas for operators, jobs, bookings, reviews, messaging, and clients
 - Shared Drishti design system, layout, and navigation in `templates/` and `static/`
 - Modular Django applications for the platform domains
 - Role-based account registration for clients and creators
+- Email OTP password reset with cache- and database-backed rate limits
+- Resend SMTP email delivery
 - Django admin at `/admin/`
 - Environment-based Django settings for local and production use
 - Placeholder pages ready for models, views, forms, and workflows
@@ -36,6 +38,7 @@ DroneHire/
 |-- clients/         # Client profiles
 |-- templates/       # Shared and application templates
 |-- static/          # Shared stylesheet and design tokens
+|-- .env.example     # Example local environment configuration
 |-- manage.py        # Django command-line entry point
 |-- requirements.txt # Python dependencies
 `-- README.md
@@ -90,14 +93,24 @@ python -m pip install -r requirements.txt
 
 ### 3. Configure environment variables
 
-Local development uses a built-in development secret key and debug mode, so no
-environment variables are required for the basic setup.
+Local development uses a built-in development secret key and debug mode.
+Password reset emails use Resend SMTP. Verify your sender domain in Resend,
+create an API key, then copy and edit the example environment file:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Set `RESEND_API_KEY` and `RESEND_FROM_EMAIL` in `.env`. Django loads this file
+at startup; it is ignored by Git and should not be committed.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `DJANGO_SECRET_KEY` | Insecure local-development key | Django signing key |
 | `DJANGO_DEBUG` | `true` | Enables Django debug mode |
 | `DJANGO_ALLOWED_HOSTS` | Empty | Comma-separated hostnames, for example `localhost,127.0.0.1` |
+| `RESEND_API_KEY` | Empty | Resend API key used for SMTP authentication |
+| `RESEND_FROM_EMAIL` | Empty | Sender address on a verified Resend domain |
 
 PowerShell example:
 
@@ -122,9 +135,6 @@ export DJANGO_SECRET_KEY="replace-with-a-long-random-secret"
 export DJANGO_DEBUG=true
 export DJANGO_ALLOWED_HOSTS="localhost,127.0.0.1"
 ```
-
-The project does not load a `.env` file automatically. Configure environment
-variables in the shell or in the deployment platform.
 
 ### 4. Prepare the database
 
@@ -153,6 +163,7 @@ The server watches for code changes and reloads automatically.
 | --- | --- |
 | Home | `/` |
 | Account registration | `/accounts/` |
+| Password reset | `/accounts/password-reset/` |
 | Operators | `/operators/` |
 | Jobs | `/jobs/` |
 | Bookings | `/bookings/` |
@@ -165,6 +176,13 @@ Account registration lets a person choose whether to hire a creator or register
 as a creator, then collects their name, Swedish city, email, and password.
 Registration creates and signs in the account. Administrator access is created
 separately with Django's `createsuperuser` command.
+
+Password reset sends a six-digit OTP that expires after 10 minutes and allows
+five verification attempts. Requests are limited to five per normalized email
+address and 20 per IP address per UTC hour. Counters are stored in the database
+and capped-counter results are cached; identifiers are HMAC-hashed before
+persistence. Requests for unknown email addresses receive the same response as
+known addresses.
 
 ## Create an administrator
 
