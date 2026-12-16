@@ -39,3 +39,40 @@ class AccountProfile(models.Model):
 
     def __str__(self):
         return f'{self.user} ({self.role})'
+
+
+class PasswordResetOTP(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='password_reset_otps',
+    )
+    code_hash = models.CharField(max_length=128)
+    expires_at = models.DateTimeField(db_index=True)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    verified_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=['user', 'expires_at']),
+        ]
+
+
+class PasswordResetRateLimit(models.Model):
+    class Scope(models.TextChoices):
+        EMAIL = 'email', 'Email'
+        IP = 'ip', 'IP address'
+
+    scope = models.CharField(max_length=8, choices=Scope.choices)
+    subject_hash = models.CharField(max_length=64)
+    window_start = models.DateTimeField(db_index=True)
+    count = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=['scope', 'subject_hash'],
+                name='acct_rst_scope_subject_uq',
+            ),
+        ]
