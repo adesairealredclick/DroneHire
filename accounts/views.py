@@ -8,7 +8,7 @@ from smtplib import SMTPException
 
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth import get_user_model, login
+from django.contrib.auth import get_user_model, login, logout
 from django.contrib.auth.hashers import check_password, make_password
 from django.core.cache import cache
 from django.core.mail import send_mail
@@ -16,8 +16,10 @@ from django.db import transaction
 from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from .forms import (
+    EmailAuthenticationForm,
     OTPVerificationForm,
     PasswordResetRequestForm,
     RegistrationForm,
@@ -138,12 +140,37 @@ def register(request):
         if form.is_valid():
             user = form.save()
             login(request, user)
+            request.session.set_expiry(0)
             messages.success(request, 'Your Drishti account is ready.')
             return redirect('panel:home')
     else:
         form = RegistrationForm()
 
     return render(request, 'accounts/register.html', {'form': form})
+
+
+def login_view(request):
+    if request.user.is_authenticated:
+        return redirect('panel:home')
+
+    form = EmailAuthenticationForm(request, data=request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        login(request, form.get_user())
+        if form.cleaned_data['remember_me']:
+            request.session.set_expiry(settings.SESSION_COOKIE_AGE)
+        else:
+            request.session.set_expiry(0)
+        messages.success(request, 'You are now signed in.')
+        return redirect('panel:home')
+
+    return render(request, 'accounts/login.html', {'form': form})
+
+
+@require_POST
+def logout_view(request):
+    logout(request)
+    messages.success(request, 'You have been signed out.')
+    return redirect('accounts:login')
 
 
 def request_password_reset(request):

@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block title %}Sign in | Drishti{% endblock %}
+
+{% block content %}
+<section class="registration-layout">
+    <div class="registration-intro">
+        <p class="eyebrow"><span class="eyebrow-line"></span> WELCOME BACK</p>
+        <h1>Your next<br>step starts <span class="gradient-text">here.</span></h1>
+        <p>Sign in to continue finding work, connecting with operators, and bringing projects to life.</p>
+        <div class="registration-aside">
+            <span class="registration-aside-mark" aria-hidden="true">✳</span>
+            <span>One community. Every perspective from above.</span>
+        </div>
+    </div>
+
+    <div class="registration-card">
+        <div class="registration-card-heading">
+            <p class="eyebrow"><span class="eyebrow-line"></span> YOUR DRISHTI ACCOUNT</p>
+            <h2>Sign in</h2>
+            <p>Use your email and password to continue.</p>
+        </div>
+
+        {% if form.non_field_errors %}
+            <div class="form-errors" role="alert">{{ form.non_field_errors }}</div>
+        {% endif %}
+
+        <form method="post" class="registration-form">
+            {% csrf_token %}
+            <div class="form-field{% if form.username.errors %} has-errors{% endif %}">
+                <label for="{{ form.username.id_for_label }}">{{ form.username.label }}</label>
+                {{ form.username }}
+                {% for error in form.username.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+            </div>
+            <div class="form-field{% if form.password.errors %} has-errors{% endif %}">
+                <label for="{{ form.password.id_for_label }}">{{ form.password.label }}</label>
+                {{ form.password }}
+                {% for error in form.password.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+            </div>
+            <label class="remember-option" for="{{ form.remember_me.id_for_label }}">
+                {{ form.remember_me }}
+                <span>Remember me</span>
+            </label>
+            <button class="button button-primary registration-submit" type="submit">Sign in <span aria-hidden="true">↗</span></button>
+            <p class="registration-terms"><a href="{% url 'accounts:request_password_reset' %}">Forgot your password?</a></p>
+            <p class="registration-terms">New to Drishti? <a href="{% url 'accounts:register' %}">Create an account</a></p>
+        </form>
+    </div>
+</section>
+{% endblock %}
