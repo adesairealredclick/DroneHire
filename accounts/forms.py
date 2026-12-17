@@ -1,11 +1,33 @@
 from django import forms
 from django.contrib.auth import get_user_model
+from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
 
 from .models import AccountProfile, City, Role
+
+
+class EmailAuthenticationForm(AuthenticationForm):
+    username = forms.EmailField(
+        label='Email',
+        widget=forms.EmailInput(attrs={
+            'autocomplete': 'email',
+            'placeholder': 'you@example.com',
+        }),
+    )
+    remember_me = forms.BooleanField(
+        required=False,
+        label='Remember me',
+    )
+    error_messages = {
+        'invalid_login': 'The email or password you entered is incorrect.',
+        'inactive': 'This account is currently inactive.',
+    }
+
+    def clean_username(self):
+        return self.cleaned_data['username'].strip().lower()
 
 
 class RegistrationRoleField(forms.ModelChoiceField):

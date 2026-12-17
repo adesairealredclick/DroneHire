@@ -21,6 +21,71 @@ from .views import (
 )
 
 
+class LoginAndSessionTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username='alex@example.com',
+            email='alex@example.com',
+            password='OriginalStrong!702',
+            is_active=True,
+        )
+
+    def login(self, **overrides):
+        data = {
+            'username': 'alex@example.com',
+            'password': 'OriginalStrong!702',
+        }
+        data.update(overrides)
+        return self.client.post(reverse('accounts:login'), data)
+
+    def test_login_page_has_recovery_and_registration_links(self):
+        response = self.client.get(reverse('accounts:login'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Forgot your password?')
+        self.assertContains(response, 'Create an account')
+        self.assertContains(response, 'Remember me')
+
+    def test_email_login_is_case_insensitive_and_session_expires_on_close(self):
+        response = self.login(username='Alex@Example.com')
+
+        self.assertRedirects(response, reverse('panel:home'))
+        self.assertEqual(
+            str(self.client.session['_auth_user_id']),
+            str(self.user.pk),
+        )
+        self.assertTrue(self.client.session.get_expire_at_browser_close())
+
+    def test_remember_me_uses_configured_session_cookie_age(self):
+        response = self.login(remember_me='on')
+
+        self.assertRedirects(response, reverse('panel:home'))
+        session = self.client.session
+        self.assertFalse(session.get_expire_at_browser_close())
+        self.assertGreater(session.get_expiry_age(), 0)
+
+    def test_invalid_credentials_show_friendly_error(self):
+        response = self.login(password='incorrect')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            'The email or password you entered is incorrect.',
+        )
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+    def test_logout_requires_post_and_clears_session(self):
+        self.login()
+
+        get_response = self.client.get(reverse('accounts:logout'))
+        self.assertEqual(get_response.status_code, 405)
+
+        response = self.client.post(reverse('accounts:logout'))
+
+        self.assertRedirects(response, reverse('accounts:login'))
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+
 class RegistrationTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -66,6 +131,7 @@ class RegistrationTests(TestCase):
         self.assertEqual(profile.city, self.city)
         self.assertEqual(profile.role, self.client_role)
         self.assertEqual(str(self.client.session['_auth_user_id']), str(user.pk))
+        self.assertTrue(self.client.session.get_expire_at_browser_close())
         self.assertContains(response, 'Your Drishti account is ready.')
 
     def test_creator_registration_saves_creator_role(self):

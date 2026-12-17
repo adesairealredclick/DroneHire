@@ -10,6 +10,7 @@ placeholder areas for operators, jobs, bookings, reviews, messaging, and clients
 - Shared Drishti design system, layout, and navigation in `templates/` and `static/`
 - Modular Django applications for the platform domains
 - Role-based account registration for clients and creators
+- Email and password sign-in with optional persistent sessions
 - Email OTP password reset with cache- and database-backed rate limits
 - Resend SMTP email delivery
 - Django admin at `/admin/`
@@ -163,6 +164,8 @@ The server watches for code changes and reloads automatically.
 | --- | --- |
 | Home | `/` |
 | Account registration | `/accounts/` |
+| Sign in | `/accounts/login/` |
+| Sign out | `/accounts/logout/` (POST) |
 | Password reset | `/accounts/password-reset/` |
 | Operators | `/operators/` |
 | Jobs | `/jobs/` |
@@ -176,6 +179,11 @@ Account registration lets a person choose whether to hire a creator or register
 as a creator, then collects their name, Swedish city, email, and password.
 Registration creates and signs in the account. Administrator access is created
 separately with Django's `createsuperuser` command.
+
+Sign in with the email address and password used to register. Without “Remember
+me,” the session expires when the browser closes; enabling it keeps the session
+for Django's configured session-cookie age (two weeks by default). Sign out
+uses a CSRF-protected POST request.
 
 Password reset sends a six-digit OTP that expires after 10 minutes and allows
 five verification attempts. Requests are limited to five per normalized email
