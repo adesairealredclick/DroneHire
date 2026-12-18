@@ -11,6 +11,7 @@ placeholder areas for operators, jobs, bookings, reviews, messaging, and clients
 - Modular Django applications for the platform domains
 - Role-based account registration for clients and creators
 - Email and password sign-in with optional persistent sessions
+- Self-service profile details, avatar, bio, and password updates
 - Email OTP password reset with cache- and database-backed rate limits
 - Resend SMTP email delivery
 - Django admin at `/admin/`
@@ -166,6 +167,8 @@ The server watches for code changes and reloads automatically.
 | Account registration | `/accounts/` |
 | Sign in | `/accounts/login/` |
 | Sign out | `/accounts/logout/` (POST) |
+| Profile management | `/accounts/profile/` |
+| Change password | `/accounts/profile/change-password/` |
 | Password reset | `/accounts/password-reset/` |
 | Operators | `/operators/` |
 | Jobs | `/jobs/` |
@@ -184,6 +187,12 @@ Sign in with the email address and password used to register. Without “Remembe
 me,” the session expires when the browser closes; enabling it keeps the session
 for Django's configured session-cookie age (two weeks by default). Sign out
 uses a CSRF-protected POST request.
+
+Signed-in users can update their name, email, city, profile photo, and bio from
+the profile page, or change their password while keeping their session active.
+Avatar uploads must be valid images no larger than 5 MB. Uploaded media is
+served locally in development; production deployments should configure a
+dedicated media storage backend.
 
 Password reset sends a six-digit OTP that expires after 10 minutes and allows
 five verification attempts. Requests are limited to five per normalized email

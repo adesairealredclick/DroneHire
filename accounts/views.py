@@ -8,8 +8,15 @@ from smtplib import SMTPException
 
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth import get_user_model, login, logout
+from django.contrib.auth import (
+    get_user_model,
+    login,
+    logout,
+    update_session_auth_hash,
+)
 from django.contrib.auth.hashers import check_password, make_password
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import PasswordChangeForm
 from django.core.cache import cache
 from django.core.mail import send_mail
 from django.db import transaction
@@ -19,16 +26,15 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .forms import (
+    AccountDetailsForm,
+    AccountProfileForm,
     EmailAuthenticationForm,
     OTPVerificationForm,
     PasswordResetRequestForm,
     RegistrationForm,
     SetNewPasswordForm,
 )
-from .models import (
-    PasswordResetOTP,
-    PasswordResetRateLimit,
-)
+from .models import AccountProfile, PasswordResetOTP, PasswordResetRateLimit
 
 PASSWORD_RESET_OTP_SESSION_KEY = 'password_reset_otp_id'
 PASSWORD_RESET_VERIFIED_SESSION_KEY = 'password_reset_verified_otp_id'
@@ -171,6 +177,59 @@ def logout_view(request):
     logout(request)
     messages.success(request, 'You have been signed out.')
     return redirect('accounts:login')
+
+
+@login_required
+def profile_view(request):
+    profile, _ = AccountProfile.objects.get_or_create(user=request.user)
+    if request.method == 'POST':
+        account_form = AccountDetailsForm(
+            request.POST,
+            instance=request.user,
+        )
+        profile_form = AccountProfileForm(
+            request.POST,
+            request.FILES,
+            instance=profile,
+        )
+        account_valid = account_form.is_valid()
+        profile_valid = profile_form.is_valid()
+        if account_valid and profile_valid:
+            with transaction.atomic():
+                account_form.save()
+                profile_form.save()
+            messages.success(request, 'Your profile has been updated.')
+            return redirect('accounts:profile')
+    else:
+        account_form = AccountDetailsForm(instance=request.user)
+        profile_form = AccountProfileForm(instance=profile)
+
+    return render(
+        request,
+        'accounts/profile.html',
+        {
+            'account_form': account_form,
+            'profile_form': profile_form,
+            'profile': profile,
+        },
+    )
+
+
+@login_required
+def change_password(request):
+    data = request.POST if request.method == 'POST' else None
+    form = PasswordChangeForm(request.user, data=data)
+    if request.method == 'POST' and form.is_valid():
+        user = form.save()
+        update_session_auth_hash(request, user)
+        messages.success(request, 'Your password has been changed.')
+        return redirect('accounts:profile')
+
+    return render(
+        request,
+        'accounts/change_password.html',
+        {'form': form},
+    )
 
 
 def request_password_reset(request):

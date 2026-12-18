@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Montserrat:wght@500;600;700;800&display=swap" rel="stylesheet">
     {% load static %}
-    <link rel="stylesheet" href="{% static 'css/main.css' %}">
+    <link rel="stylesheet" href="{% static 'css/main.css' %}?v=20261217-2">
 </head>
 <body>
     <header class="site-header">
@@ -31,10 +31,40 @@
                 <a class="nav-link{% if request.resolver_match.namespace == 'clients' %} is-active{% endif %}" href="{% url 'clients:index' %}">For clients</a>
             </nav>
             {% if user.is_authenticated %}
-                <form class="header-auth-form" method="post" action="{% url 'accounts:logout' %}">
-                    {% csrf_token %}
-                    <button class="header-cta" type="submit">Sign out</button>
-                </form>
+                <details class="account-dropdown">
+                    <summary class="account-dropdown-trigger">
+                        <span class="account-avatar" aria-hidden="true">
+                            {% if user.account_profile.avatar %}
+                                <img src="{{ user.account_profile.avatar.url }}" alt="">
+                            {% elif user.first_name %}
+                                {{ user.first_name|first|upper }}
+                            {% elif user.email %}
+                                {{ user.email|first|upper }}
+                            {% else %}
+                                {{ user.username|first|upper }}
+                            {% endif %}
+                        </span>
+                        <span class="account-dropdown-name">
+                            {% if user.get_full_name %}{{ user.get_full_name }}{% elif user.email %}{{ user.email }}{% else %}{{ user.username }}{% endif %}
+                        </span>
+                        <span class="account-dropdown-caret" aria-hidden="true">▾</span>
+                    </summary>
+                    <div class="account-dropdown-panel">
+                        <div class="account-dropdown-identity">
+                            <strong>
+                                {% if user.get_full_name %}{{ user.get_full_name }}{% elif user.email %}{{ user.email }}{% else %}{{ user.username }}{% endif %}
+                            </strong>
+                            {% if user.email %}<span>{{ user.email }}</span>{% endif %}
+                        </div>
+                        <a class="account-dropdown-link" href="{% url 'accounts:profile' %}">Edit profile</a>
+                        <a class="account-dropdown-link" href="{% url 'accounts:change_password' %}">Change password</a>
+                        <div class="account-dropdown-divider"></div>
+                        <form method="post" action="{% url 'accounts:logout' %}">
+                            {% csrf_token %}
+                            <button class="account-dropdown-link account-dropdown-signout" type="submit">Sign out</button>
+                        </form>
+                    </div>
+                </details>
             {% else %}
                 <a class="header-cta" href="{% url 'accounts:login' %}">Sign in <span aria-hidden="true">↗</span></a>
             {% endif %}

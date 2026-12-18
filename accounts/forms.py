@@ -30,6 +30,81 @@ class EmailAuthenticationForm(AuthenticationForm):
         return self.cleaned_data['username'].strip().lower()
 
 
+class AccountDetailsForm(forms.ModelForm):
+    first_name = forms.CharField(
+        max_length=150,
+        label='Full name',
+        widget=forms.TextInput(attrs={
+            'autocomplete': 'name',
+            'placeholder': 'Your full name',
+        }),
+    )
+    email = forms.EmailField(
+        label='Email',
+        widget=forms.EmailInput(attrs={
+            'autocomplete': 'email',
+            'placeholder': 'you@example.com',
+        }),
+    )
+
+    class Meta:
+        model = get_user_model()
+        fields = ('first_name', 'email')
+
+    def clean_email(self):
+        email = self.cleaned_data['email'].strip().lower()
+        user_model = self._meta.model
+        username_field = user_model.USERNAME_FIELD
+        identity_filter = Q(email__iexact=email) | Q(
+            **{f'{username_field}__iexact': email},
+        )
+        if user_model.objects.filter(identity_filter).exclude(
+            pk=self.instance.pk,
+        ).exists():
+            raise ValidationError('An account with this email already exists.')
+        return email
+
+    def save(self, commit=True):
+        user = super().save(commit=False)
+        username_field = user.USERNAME_FIELD
+        if username_field != 'email':
+            setattr(user, username_field, self.cleaned_data['email'])
+        if commit:
+            user.save()
+        return user
+
+
+class AccountProfileForm(forms.ModelForm):
+    MAX_AVATAR_SIZE = 5 * 1024 * 1024
+
+    class Meta:
+        model = AccountProfile
+        fields = ('city', 'bio', 'avatar')
+        widgets = {
+            'city': forms.Select(attrs={'autocomplete': 'address-level2'}),
+            'bio': forms.Textarea(attrs={
+                'rows': 4,
+                'placeholder': 'Tell people a little about yourself.',
+            }),
+        }
+        labels = {
+            'city': 'City',
+            'bio': 'Bio',
+            'avatar': 'Profile photo',
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['city'].queryset = City.objects.all()
+        self.fields['city'].empty_label = 'Choose your city (optional)'
+
+    def clean_avatar(self):
+        avatar = self.cleaned_data.get('avatar')
+        if avatar and avatar.size > self.MAX_AVATAR_SIZE:
+            raise ValidationError('Choose an image smaller than 5 MB.')
+        return avatar
+
+
 class RegistrationRoleField(forms.ModelChoiceField):
     def label_from_instance(self, role):
         if role.code == 'client':

@@ -1,12 +1,16 @@
 import re
+import tempfile
 from datetime import timedelta
+from io import BytesIO
 
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.cache import cache
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
+from PIL import Image
 
 from .models import (
     AccountProfile,
@@ -84,6 +88,170 @@ class LoginAndSessionTests(TestCase):
 
         self.assertRedirects(response, reverse('accounts:login'))
         self.assertNotIn('_auth_user_id', self.client.session)
+
+
+class ProfileManagementTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username='alex@example.com',
+            email='alex@example.com',
+            first_name='Alex Example',
+            password='OriginalStrong!702',
+        )
+        self.city = City.objects.get(code='stockholm')
+        self.role = Role.objects.get(code='client')
+        AccountProfile.objects.create(
+            user=self.user,
+            city=self.city,
+            role=self.role,
+        )
+        self.client.force_login(self.user)
+
+    def profile_data(self, **overrides):
+        data = {
+            'first_name': 'Alex Updated',
+            'email': 'alex.updated@example.com',
+            'city': self.city.pk,
+            'bio': 'Drone operator and aerial photographer.',
+        }
+        data.update(overrides)
+        return data
+
+    def test_header_dropdown_shows_account_actions(self):
+        response = self.client.get(reverse('accounts:profile'))
+
+        self.assertContains(response, 'Alex Example')
+        self.assertContains(response, 'Edit profile')
+        self.assertContains(response, 'Change password')
+        self.assertContains(response, 'Sign out')
+
+    def test_header_uses_uploaded_profile_avatar(self):
+        profile = self.user.account_profile
+        profile.avatar = 'avatars/alex.png'
+        profile.save(update_fields=['avatar'])
+
+        response = self.client.get(reverse('accounts:profile'))
+
+        self.assertContains(response, 'media/avatars/alex.png')
+
+    def test_profile_requires_authentication(self):
+        self.client.logout()
+
+        response = self.client.get(reverse('accounts:profile'))
+
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse('accounts:login'), response.url)
+
+    def test_profile_updates_account_details_and_bio(self):
+        response = self.client.post(
+            reverse('accounts:profile'),
+            self.profile_data(),
+        )
+
+        self.assertRedirects(response, reverse('accounts:profile'))
+        self.user.refresh_from_db()
+        self.user.account_profile.refresh_from_db()
+        self.assertEqual(self.user.first_name, 'Alex Updated')
+        self.assertEqual(self.user.email, 'alex.updated@example.com')
+        self.assertEqual(self.user.username, 'alex.updated@example.com')
+        self.assertEqual(self.user.account_profile.city, self.city)
+        self.assertEqual(
+            self.user.account_profile.bio,
+            'Drone operator and aerial photographer.',
+        )
+
+    def test_profile_rejects_an_email_used_by_another_account(self):
+        get_user_model().objects.create_user(
+            username='other@example.com',
+            email='other@example.com',
+            password='AnotherStrong!702',
+        )
+
+        response = self.client.post(
+            reverse('accounts:profile'),
+            self.profile_data(email='other@example.com'),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'An account with this email already exists.')
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, 'alex@example.com')
+
+    def test_profile_requires_email(self):
+        response = self.client.post(
+            reverse('accounts:profile'),
+            self.profile_data(email=''),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'This field is required.')
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, 'alex@example.com')
+
+    def test_profile_accepts_valid_avatar_upload(self):
+        media_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(media_dir.cleanup)
+        media_override = override_settings(MEDIA_ROOT=media_dir.name)
+        media_override.enable()
+        self.addCleanup(media_override.disable)
+        image_buffer = BytesIO()
+        Image.new('RGB', (32, 32), color='orange').save(
+            image_buffer,
+            format='PNG',
+        )
+        image_buffer.seek(0)
+        data = self.profile_data()
+        data['avatar'] = SimpleUploadedFile(
+            'avatar.png',
+            image_buffer.read(),
+            content_type='image/png',
+        )
+
+        response = self.client.post(reverse('accounts:profile'), data)
+
+        self.assertRedirects(response, reverse('accounts:profile'))
+        self.user.account_profile.refresh_from_db()
+        self.assertTrue(self.user.account_profile.avatar)
+        self.assertTrue(self.user.account_profile.avatar.storage.exists(
+            self.user.account_profile.avatar.name,
+        ))
+
+    def test_change_password_keeps_user_signed_in(self):
+        response = self.client.post(
+            reverse('accounts:change_password'),
+            {
+                'old_password': 'OriginalStrong!702',
+                'new_password1': 'NewSecurePassword!835',
+                'new_password2': 'NewSecurePassword!835',
+            },
+        )
+
+        self.assertRedirects(response, reverse('accounts:profile'))
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password('NewSecurePassword!835'))
+        self.assertEqual(
+            str(self.client.session['_auth_user_id']),
+            str(self.user.pk),
+        )
+        self.assertEqual(
+            self.client.get(reverse('accounts:profile')).status_code,
+            200,
+        )
+
+    def test_change_password_rejects_wrong_current_password(self):
+        response = self.client.post(
+            reverse('accounts:change_password'),
+            {
+                'old_password': 'incorrect',
+                'new_password1': 'NewSecurePassword!835',
+                'new_password2': 'NewSecurePassword!835',
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Your old password was entered incorrectly.')
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password('OriginalStrong!702'))
 
 
 class RegistrationTests(TestCase):
