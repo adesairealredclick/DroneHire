@@ -34,11 +34,27 @@ class AccountProfile(models.Model):
         on_delete=models.CASCADE,
         related_name='account_profile',
     )
-    city = models.ForeignKey(City, on_delete=models.PROTECT, related_name='profiles')
-    role = models.ForeignKey(Role, on_delete=models.PROTECT, related_name='profiles')
+    city = models.ForeignKey(
+        City,
+        on_delete=models.PROTECT,
+        related_name='profiles',
+        blank=True,
+        null=True,
+    )
+    role = models.ForeignKey(
+        Role,
+        on_delete=models.PROTECT,
+        related_name='profiles',
+        blank=True,
+        null=True,
+    )
+    bio = models.TextField(max_length=500, blank=True)
+    avatar = models.ImageField(upload_to='avatars/', blank=True)
 
     def __str__(self):
-        return f'{self.user} ({self.role})'
+        if self.role:
+            return f'{self.user} ({self.role})'
+        return str(self.user)
 
 
 class PasswordResetOTP(models.Model):
