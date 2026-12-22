@@ -302,6 +302,19 @@ class RegistrationTests(TestCase):
         self.assertTrue(self.client.session.get_expire_at_browser_close())
         self.assertContains(response, 'Your Drishti account is ready.')
 
+        self.client.logout()
+        login_response = self.client.post(
+            reverse('accounts:login'),
+            {
+                'username': 'alex@example.com',
+                'password': 'VeryStrongDrone!702',
+            },
+        )
+
+        self.assertRedirects(login_response, reverse('panel:home'))
+        self.assertEqual(str(self.client.session['_auth_user_id']), str(user.pk))
+        self.assertEqual(user.account_profile.role.code, 'client')
+
     def test_creator_registration_saves_creator_role(self):
         response = self.client.post(
             reverse('accounts:register'),
@@ -314,6 +327,22 @@ class RegistrationTests(TestCase):
         self.assertEqual(response.status_code, 302)
         user = get_user_model().objects.get(email='creator@example.com')
         self.assertEqual(user.account_profile.role, self.creator_role)
+        self.assertEqual(user.account_profile.role.code, 'creator')
+        self.assertEqual(str(self.client.session['_auth_user_id']), str(user.pk))
+        self.assertTrue(self.client.session.get_expire_at_browser_close())
+
+        self.client.logout()
+        login_response = self.client.post(
+            reverse('accounts:login'),
+            {
+                'username': 'creator@example.com',
+                'password': 'VeryStrongDrone!702',
+            },
+        )
+
+        self.assertRedirects(login_response, reverse('panel:home'))
+        self.assertEqual(str(self.client.session['_auth_user_id']), str(user.pk))
+        self.assertEqual(user.account_profile.role.code, 'creator')
 
     def test_city_is_required(self):
         response = self.client.post(
