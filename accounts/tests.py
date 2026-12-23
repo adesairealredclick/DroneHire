@@ -354,6 +354,35 @@ class RegistrationTests(TestCase):
         self.assertContains(response, 'This field is required.')
         self.assertFalse(get_user_model().objects.exists())
 
+    def test_city_must_be_in_the_available_city_list(self):
+        response = self.client.post(
+            reverse('accounts:register'),
+            self.registration_data(city='999999'),
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Select a valid choice.')
+        self.assertFalse(get_user_model().objects.exists())
+
+    def test_every_registration_field_is_required(self):
+        for field in (
+            'name',
+            'email',
+            'city',
+            'role',
+            'password1',
+            'password2',
+        ):
+            with self.subTest(field=field):
+                response = self.client.post(
+                    reverse('accounts:register'),
+                    self.registration_data(**{field: ''}),
+                )
+
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, 'This field is required.')
+                self.assertFalse(get_user_model().objects.exists())
+
     def test_administrator_role_cannot_be_selected_for_public_registration(self):
         response = self.client.post(
             reverse('accounts:register'),
@@ -366,18 +395,41 @@ class RegistrationTests(TestCase):
     def test_duplicate_email_is_rejected(self):
         get_user_model().objects.create_user(
             username='alex@example.com',
-            email='alex@example.com',
+            email='Alex@Example.com',
             password='AnotherStrong!702',
         )
 
         response = self.client.post(
             reverse('accounts:register'),
-            self.registration_data(),
+            self.registration_data(email='aLeX@example.com'),
         )
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'An account with this email already exists.')
         self.assertEqual(get_user_model().objects.count(), 1)
+
+    def test_password_policy_rejects_common_numeric_and_personal_passwords(self):
+        invalid_passwords = (
+            ('password', 'This password is too common.'),
+            ('12345678', 'This password is entirely numeric.'),
+            (
+                'alex@example.com',
+                'The password is too similar to the first name.',
+            ),
+        )
+        for password, error in invalid_passwords:
+            with self.subTest(password=password):
+                response = self.client.post(
+                    reverse('accounts:register'),
+                    self.registration_data(
+                        password1=password,
+                        password2=password,
+                    ),
+                )
+
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, error)
+                self.assertFalse(get_user_model().objects.exists())
 
     def test_password_mismatch_is_rejected(self):
         response = self.client.post(
